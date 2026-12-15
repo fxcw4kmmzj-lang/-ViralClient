@@ -1,0 +1,62 @@
+name: Build Viral Client
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unzip source
+        run: |
+          if [ -f "ViralClient.zip" ]; then
+            unzip -o ViralClient.zip
+          fi
+
+      - name: Install Theos
+        run: |
+          export THEOS=$HOME/theos
+          git clone --recursive https://github.com/theos/theos.git $THEOS
+          curl -s https://raw.githubusercontent.com/theos/theos/master/bin/install-lldb.sh > /dev/null || true
+
+      - name: Install ldid & toolchain
+        run: |
+          brew install ldid xz make
+          export THEOS=$HOME/theos
+          mkdir -p $THEOS/toolchain
+          curl -L -o $THEOS/toolchain.tar.xz "https://github.com/theos/toolchain/releases/download/v4.3/toolchain-ios-4.3-macos.tar.xz" || true
+          if [ -f $THEOS/toolchain.tar.xz ]; then
+            tar -xf $THEOS/toolchain.tar.xz -C $THEOS
+            rm $THEOS/toolchain.tar.xz
+          fi
+
+      - name: Build dylib
+        run: |
+          export THEOS=$HOME/theos
+          export PATH=$THEOS/bin:$PATH
+          cd ViralClient
+          make package FINALPACKAGE=1
+          ls -la .theos/obj/
+
+      - name: Upload dylib artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ViralClient-dylib
+          path: |
+            ViralClient/.theos/obj/ViralClient.dylib
+            ViralClient/.theos/obj/ViralClient.dylib.dSYM
+            ViralClient/.theos/obj/debug/ViralClient.dylib
+          if-no-files-found: warn
+
+      - name: Upload .deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: ViralClient-deb
+          path: ViralClient/packages/*.deb
+          if-no-files-found: warn
