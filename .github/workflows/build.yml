@@ -1,10 +1,6 @@
-
-name: Build iOS Testing Dylib
-
 on:
   push:
-    branches:
-      - main
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -15,49 +11,49 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install dependencies
+      - name: Unzip source
         run: |
-          brew install ldid xz make
-          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+          if [ -f "ViralClient.zip" ]; then
+            unzip -o ViralClient.zip
+          fi
 
       - name: Install Theos
         run: |
-          export THEOS="$HOME/theos"
-          git clone --recursive \
-            https://github.com/theos/theos.git "$THEOS"
-          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
-          echo "$THEOS/bin" >> "$GITHUB_PATH"
+          export THEOS=$HOME/theos
+          git clone --recursive https://github.com/theos/theos.git $THEOS
+          echo "THEOS=$THEOS" >> $GITHUB_ENV
+          echo "$THEOS/bin" >> $GITHUB_PATH
 
-      - name: Extract project ZIP
+      - name: Install ldid & toolchain
         run: |
-          if [ -f "ViralClient(1).zip" ]; then
-            unzip -o "ViralClient(1).zip"
-          elif [ -f "ViralClient.zip" ]; then
-            unzip -o "ViralClient.zip"
-          fi
+          brew install ldid xz make
+          export THEOS=$HOME/theos
+          mkdir -p $THEOS/toolchain
+          curl -L -o $THEOS/toolchain.tar.xz \
+            "https://github.com/theos/toolchain/releases/download/v4.3/toolchain-ios-4.3-macos.tar.xz"
+          tar -xf $THEOS/toolchain.tar.xz -C $THEOS
+          rm $THEOS/toolchain.tar.xz
 
-          echo "Project files:"
-          find . -maxdepth 3 -name Makefile
-
-      - name: Verify toolchain availability
+      - name: Build dylib
         run: |
-          echo "Checking available compiler tools..."
-          command -v clang
-          command -v ldid
-          command -v xz
-          command -v gmake
+          cd ViralClient
+          make package FINALPACKAGE=1
+          echo "=== Search for dylib outputs ==="
+          find . -name "*.dylib" -type f -print
 
-      - name: Build
-        run: |
-          echo "Theos: $THEOS"
-          echo "Build environment ready."
-
-      - name: Upload build logs
-        if: always()
+      - name: Upload dylib artifact
         uses: actions/upload-artifact@v4
         with:
-          name: build-logs
+          name: ViralClient-dylib
+          # Upload EVERY .dylib found anywhere under ViralClient
           path: |
-            *.log
-            **/*.log
-          if-no-files-found: ignore
+            ViralClient/**/*.dylib
+            ViralClient/**/*.dylib.dSYM
+          if-no-files-found: error
+
+      - name: Upload .deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: ViralClient-deb
+          path: ViralClient/packages/*.deb
+          if-no-files-found: warn
