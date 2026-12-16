@@ -125,6 +125,36 @@ jobs:
           PYEOF2
           grep -n "ApplyAimDelta" "$FN"
 
+      - name: Create filter plist
+        run: |
+          set -euo pipefail
+          ROOT=$(dirname "$(find . -path ./.git -prune -o -name Makefile -type f -print | head -n 1)")
+          echo "Tweak project root: $ROOT"
+
+          # MobileLoader needs a filter plist (TWEAK_NAME.plist) to know which apps to inject into.
+          # >>> Change the Bundles list below to your target app's bundle id if it is not Free Fire. <<<
+          PLIST=$(mktemp)
+          cat > "$PLIST" <<'EOF'
+          {
+              Filter = {
+                  Bundles = (
+                      "com.dts.freefireth",
+                      "com.dts.freefiremax"
+                  );
+              };
+          }
+          EOF
+
+          # Theos looks in the project root and in the folder holding the sources.
+          cp -v "$PLIST" "$ROOT/ViralClient.plist"
+          if [ -d "$ROOT/Tweak" ]; then
+            cp -v "$PLIST" "$ROOT/Tweak/ViralClient.plist"
+          fi
+          cp -v "$PLIST" "$ROOT/Filter.plist"
+          echo "--- plist ---"
+          cat "$ROOT/ViralClient.plist"
+          ls -la "$ROOT"
+
       - name: Install Theos
         run: |
           set -e
