@@ -55,11 +55,16 @@ jobs:
 
           DEST_DIR=$(dirname "$XM")
           mkdir -p "$DEST_DIR"
-          cp -v /tmp/ViralUI.h "$DEST_DIR/ViralUI.h"
-          rm -f "$DEST_DIR/ViralUi.h"
+          # macOS volumes are case-insensitive: ViralUi.h and ViralUI.h are the SAME file.
+          # Never rm the lowercased name after copying - it deletes the header we just wrote.
+          cp -fv /tmp/ViralUI.h "$DEST_DIR/ViralUI.h"
 
           ls -la "$DEST_DIR"
-          test -f "$DEST_DIR/ViralUI.h" && echo "Installed $DEST_DIR/ViralUI.h"
+          if [ ! -f "$DEST_DIR/ViralUI.h" ]; then
+            echo "ViralUI.h missing after copy"
+            exit 1
+          fi
+          echo "Installed $DEST_DIR/ViralUI.h"
 
       - name: Install Theos
         run: |
