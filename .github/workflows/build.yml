@@ -25,33 +25,41 @@ jobs:
 
       - name: Fetch ViralUI.h from main
         run: |
-          set -e
-          # Prefer the header declared in the repo's main branch over the one in the zip.
-          # Tries the usual locations so the step works whatever the folder layout is.
+          set -euo pipefail
           RAW="https://raw.githubusercontent.com/${{ github.repository }}/main"
-          TARGET=""
-          for p in "Tweak/ViralUI.h" "Tweak/ViralUi.h" "ViralUI.h" "ViralUi.h"; do
-            if curl -fsSL "$RAW/$p" -o /tmp/ViralUI.h; then
-              TARGET="$p"
+
+          # Header lives at the repo root on main (was ViralUI.h). Try root first, then Tweak/.
+          FOUND=""
+          for p in "ViralUI.h" "ViralUi.h" "Tweak/ViralUI.h" "Tweak/ViralUi.h"; do
+            code=$(curl -s -o /tmp/ViralUI.h -w "%{http_code}" "$RAW/$p")
+            if [ "$code" = "200" ]; then
+              FOUND="$p"
               echo "Fetched ViralUI.h from main:$p"
               break
             fi
+            echo "  skip $p (HTTP $code)"
           done
-          if [ -z "$TARGET" ]; then
-            echo "❌ ViralUI.h not found on main branch"
+          if [ -z "$FOUND" ]; then
+            echo "ViralUI.h not found on main branch"
             exit 1
           fi
-          # Put the fetched header next to ViralClient.xm, wherever the zip extracted it.
-          XM=$(find . -name "ViralClient.xm" -type f | head -1)
+
+          # Locate the extracted tweak source wherever the zip put it.
+          XM=$(find . -path ./.git -prune -o -name "ViralClient.xm" -type f -print | head -n 1)
           if [ -z "$XM" ]; then
-            echo "❌ ViralClient.xm not found after unzip"
+            echo "ViralClient.xm not found after unzip"
+            find . -name "*.xm" -o -name "ViralUI.mm" | head -20
             exit 1
           fi
-          DEST="$(dirname "$XM")/ViralUI.h"
-          cp /tmp/ViralUI.h "$DEST"
-          rm -f "$(dirname "$XM")/ViralUi.h"
-          echo "✅ Installed header at $DEST"
-          cat "$DEST"
+          echo "Found source at: $XM"
+
+          DEST_DIR=$(dirname "$XM")
+          mkdir -p "$DEST_DIR"
+          cp -v /tmp/ViralUI.h "$DEST_DIR/ViralUI.h"
+          rm -f "$DEST_DIR/ViralUi.h"
+
+          ls -la "$DEST_DIR"
+          test -f "$DEST_DIR/ViralUI.h" && echo "Installed $DEST_DIR/ViralUI.h"
 
       - name: Install Theos
         run: |
