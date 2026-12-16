@@ -104,13 +104,26 @@ jobs:
           fi
           head -5 "$AD"
 
-          # Functions.cpp calls Funcs::ApplyAimDelta(float, float) but no definition exists.
+          # Functions.cpp declares "extern void ApplyAimDelta(...)" *inside* namespace Funcs,
+          # but the definition in ViralUI.mm is extern "C" at global scope -> linker mismatch.
           FN="$DIR/Functions.cpp"
-          if [ -f "$FN" ] && ! grep -q "ApplyAimDelta" "$FN"; then
-            printf '\n// Added by CI: linker stub (TODO: implement real aim delta)\nnamespace Funcs {\n    void ApplyAimDelta(float dx, float dy) { (void)dx; (void)dy; }\n}\n' >> "$FN"
-            echo "  Functions.cpp: appended ApplyAimDelta stub"
-          fi
-          tail -8 "$FN"
+          python3 - "$FN" <<'PYEOF2'
+          import re, sys
+          p = sys.argv[1]
+          s = open(p).read()
+          s, n = re.subn(r'\n[ \t]*extern void ApplyAimDelta\(float dx, float dy\);\n', '\n', s)
+          print("  Functions.cpp: removed %d namespaced declaration(s)" % n)
+          if 'extern "C" void ApplyAimDelta' not in s:
+              anchor = '#include <algorithm>\n'
+              decl = anchor + '\nextern "C" void ApplyAimDelta(float dx, float dy);\n'
+              if anchor in s:
+                  s = s.replace(anchor, decl, 1)
+              else:
+                  s = 'extern "C" void ApplyAimDelta(float dx, float dy);\n' + s
+              print("  Functions.cpp: added global extern \"C\" declaration")
+          open(p, "w").write(s)
+          PYEOF2
+          grep -n "ApplyAimDelta" "$FN"
 
       - name: Install Theos
         run: |
