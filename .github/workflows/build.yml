@@ -25,7 +25,7 @@ jobs:
           echo "$THEOS/bin" >> $GITHUB_PATH
           ls -la $THEOS
 
-      - name: Install dependencies (ldid, xz, make)
+      - name: Install dependencies (ldid, xz, make, dpkg)
         run: |
           set -e
           brew update
@@ -33,35 +33,31 @@ jobs:
           ldid -v || true
           which ldid
 
-      - name: Install iOS toolchain
+      - name: Install iOS SDK
         run: |
           set -e
           export THEOS=$HOME/theos
-          mkdir -p $THEOS/toolchain
-          cd $THEOS/toolchain
+          mkdir -p "$THEOS/sdks"
+          cd "$THEOS/sdks"
 
-          # Correct, current toolchain from theos/toolchain releases
-          URL="https://github.com/theos/toolchain/releases/download/v4.3/toolchain-ios-4.3-macos.tar.xz"
+          # Pick an SDK from https://github.com/theos/sdks/releases
+          SDK="iPhoneOS16.5.sdk"
+          URL="https://github.com/theos/sdks/releases/download/master-146e41f/${SDK}.tar.xz"
 
-          echo "Downloading toolchain from $URL"
-          curl -fL --retry 3 --retry-delay 5 -o toolchain.tar.xz "$URL"
+          echo "Downloading SDK from $URL"
+          curl -fL --retry 3 --retry-delay 5 -o sdk.tar.xz "$URL"
+          tar -xf sdk.tar.xz
+          rm sdk.tar.xz
 
-          echo "Size: $(du -h toolchain.tar.xz)"
-          tar -xf toolchain.tar.xz
-          rm toolchain.tar.xz
+          # Verify structure
+          ls -la "$THEOS/sdks"
 
-          # Verify structure (should contain $THEOS/toolchain/iphone/...)
-          echo "=== Toolchain tree ==="
-          find $THEOS/toolchain -maxdepth 3 -type d | head -40
-
-          # Sanity check: clang must exist
-          if [ ! -x "$THEOS/toolchain/iphone/usr/bin/clang" ] && \
-             [ ! -x "$THEOS/toolchain/iphone/usr/bin/clang++" ]; then
-            echo "❌ Toolchain clang not found after extract"
-            find $THEOS/toolchain -name clang -type f
+          if [ ! -d "$THEOS/sdks/$SDK" ]; then
+            echo "❌ SDK directory not found after extract"
             exit 1
           fi
-          echo "✅ Toolchain OK"
+          echo "✅ SDK OK: $SDK"
+          echo "SDKVERSION=${SDK#iPhoneOS}" | sed 's/\.sdk$//' >> $GITHUB_ENV
 
       - name: Build dylib
         run: |
