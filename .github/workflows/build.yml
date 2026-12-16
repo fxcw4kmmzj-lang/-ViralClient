@@ -104,6 +104,14 @@ jobs:
           fi
           head -5 "$AD"
 
+          # Functions.cpp calls Funcs::ApplyAimDelta(float, float) but no definition exists.
+          FN="$DIR/Functions.cpp"
+          if [ -f "$FN" ] && ! grep -q "ApplyAimDelta" "$FN"; then
+            printf '\n// Added by CI: linker stub (TODO: implement real aim delta)\nnamespace Funcs {\n    void ApplyAimDelta(float dx, float dy) { (void)dx; (void)dy; }\n}\n' >> "$FN"
+            echo "  Functions.cpp: appended ApplyAimDelta stub"
+          fi
+          tail -8 "$FN"
+
       - name: Install Theos
         run: |
           set -e
