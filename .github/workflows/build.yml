@@ -197,7 +197,6 @@ jobs:
       - name: Build dylib
         run: |
           set -euo pipefail
-          # Build from wherever the Makefile actually lives (zip nesting varies).
           ROOT=$(dirname "$(find . -path ./.git -prune -o -name Makefile -type f -print | head -n 1)")
           echo "Building in: $ROOT"
           cd "$ROOT"
@@ -208,25 +207,29 @@ jobs:
           find . -name "*.dylib" -type f -print
           echo "=== packages ==="
           ls -la packages 2>/dev/null || true
-          # Save root for later steps
-          echo "TWEAK_ROOT=$PWD" >> "$GITHUB_ENV"
+
+          # Collect outputs into a visible dist/ folder (no hidden dirs, no nesting):
+          # artifacts zipped from .theos/ appear empty/unopenable on iOS after unzip.
+          DIST="$GITHUB_WORKSPACE/dist"
+          rm -rf "$DIST"; mkdir -p "$DIST"
+          find . -name "*.dylib" -type f -not -path "./.theos/*" -exec cp -fv {} "$DIST/" \;
+          find . -name "*.dylib" -type f -path "./.theos/obj/*" -exec cp -fv {} "$DIST/" \;
+          find . -name "*.deb" -type f -exec cp -fv {} "$DIST/" \;
+          echo "=== dist ==="
+          ls -la "$DIST"
+          test -n "$(ls -A "$DIST")" || { echo "no outputs produced"; exit 1; }
 
       - name: Upload dylib artifact
         uses: actions/upload-artifact@v4
         with:
           name: ViralClient-dylib
-          path: |
-            **/*.dylib
-            **/*.dylib.dSYM
-            **/.theos/obj/**/*.dylib
-          include-hidden-files: true
+          path: dist/*
+          include-hidden-files: false
           if-no-files-found: error
 
       - name: Upload .deb
         uses: actions/upload-artifact@v4
         with:
           name: ViralClient-deb
-          path: |
-            **/packages/*.deb
-            **/*.deb
-          if-no-files-found: warn
+          path: dist/*.deb
+          if-no-files-found: error
