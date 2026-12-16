@@ -1,3 +1,5 @@
+name: Build ViralClient
+
 on:
   push:
     branches: [ main ]
@@ -13,12 +15,47 @@ jobs:
 
       - name: Unzip source
         run: |
+          set -e
           if [ -f "ViralClient.zip" ]; then
             unzip -o ViralClient.zip
+          else
+            echo "No ViralClient.zip found, using checked-out sources"
           fi
+          ls -la
+
+      - name: Fetch ViralUI.h from main
+        run: |
+          set -e
+          # Prefer the header declared in the repo's main branch over the one in the zip.
+          # Tries the usual locations so the step works whatever the folder layout is.
+          RAW="https://raw.githubusercontent.com/${{ github.repository }}/main"
+          TARGET=""
+          for p in "Tweak/ViralUI.h" "Tweak/ViralUi.h" "ViralUI.h" "ViralUi.h"; do
+            if curl -fsSL "$RAW/$p" -o /tmp/ViralUI.h; then
+              TARGET="$p"
+              echo "Fetched ViralUI.h from main:$p"
+              break
+            fi
+          done
+          if [ -z "$TARGET" ]; then
+            echo "❌ ViralUI.h not found on main branch"
+            exit 1
+          fi
+          # Put the fetched header next to ViralClient.xm, wherever the zip extracted it.
+          XM=$(find . -name "ViralClient.xm" -type f | head -1)
+          if [ -z "$XM" ]; then
+            echo "❌ ViralClient.xm not found after unzip"
+            exit 1
+          fi
+          DEST="$(dirname "$XM")/ViralUI.h"
+          cp /tmp/ViralUI.h "$DEST"
+          rm -f "$(dirname "$XM")/ViralUi.h"
+          echo "✅ Installed header at $DEST"
+          cat "$DEST"
 
       - name: Install Theos
         run: |
+          set -e
           export THEOS=$HOME/theos
           git clone --recursive https://github.com/theos/theos.git $THEOS
           echo "THEOS=$THEOS" >> $GITHUB_ENV
@@ -40,7 +77,6 @@ jobs:
           mkdir -p "$THEOS/sdks"
           cd "$THEOS/sdks"
 
-          # Pick an SDK from https://github.com/theos/sdks/releases
           SDK="iPhoneOS16.5.sdk"
           URL="https://github.com/theos/sdks/releases/download/master-146e41f/${SDK}.tar.xz"
 
@@ -49,15 +85,12 @@ jobs:
           tar -xf sdk.tar.xz
           rm sdk.tar.xz
 
-          # Verify structure
           ls -la "$THEOS/sdks"
-
           if [ ! -d "$THEOS/sdks/$SDK" ]; then
             echo "❌ SDK directory not found after extract"
             exit 1
           fi
           echo "✅ SDK OK: $SDK"
-          echo "SDKVERSION=${SDK#iPhoneOS}" | sed 's/\.sdk$//' >> $GITHUB_ENV
 
       - name: Build dylib
         run: |
