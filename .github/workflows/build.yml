@@ -23,29 +23,60 @@ jobs:
           git clone --recursive https://github.com/theos/theos.git $THEOS
           echo "THEOS=$THEOS" >> $GITHUB_ENV
           echo "$THEOS/bin" >> $GITHUB_PATH
+          ls -la $THEOS
 
-      - name: Install ldid & toolchain
+      - name: Install dependencies (ldid, xz, make)
         run: |
-          brew install ldid xz make
+          set -e
+          brew update
+          brew install ldid xz make dpkg
+          ldid -v || true
+          which ldid
+
+      - name: Install iOS toolchain
+        run: |
+          set -e
           export THEOS=$HOME/theos
           mkdir -p $THEOS/toolchain
-          curl -L -o $THEOS/toolchain.tar.xz \
-            "https://github.com/theos/toolchain/releases/download/v4.3/toolchain-ios-4.3-macos.tar.xz"
-          tar -xf $THEOS/toolchain.tar.xz -C $THEOS
-          rm $THEOS/toolchain.tar.xz
+          cd $THEOS/toolchain
+
+          # Correct, current toolchain from theos/toolchain releases
+          URL="https://github.com/theos/toolchain/releases/download/v4.3/toolchain-ios-4.3-macos.tar.xz"
+
+          echo "Downloading toolchain from $URL"
+          curl -fL --retry 3 --retry-delay 5 -o toolchain.tar.xz "$URL"
+
+          echo "Size: $(du -h toolchain.tar.xz)"
+          tar -xf toolchain.tar.xz
+          rm toolchain.tar.xz
+
+          # Verify structure (should contain $THEOS/toolchain/iphone/...)
+          echo "=== Toolchain tree ==="
+          find $THEOS/toolchain -maxdepth 3 -type d | head -40
+
+          # Sanity check: clang must exist
+          if [ ! -x "$THEOS/toolchain/iphone/usr/bin/clang" ] && \
+             [ ! -x "$THEOS/toolchain/iphone/usr/bin/clang++" ]; then
+            echo "❌ Toolchain clang not found after extract"
+            find $THEOS/toolchain -name clang -type f
+            exit 1
+          fi
+          echo "✅ Toolchain OK"
 
       - name: Build dylib
         run: |
+          set -e
           cd ViralClient
+          echo "=== Makefile ==="
+          cat Makefile || true
           make package FINALPACKAGE=1
-          echo "=== Search for dylib outputs ==="
+          echo "=== .dylib files ==="
           find . -name "*.dylib" -type f -print
 
       - name: Upload dylib artifact
         uses: actions/upload-artifact@v4
         with:
           name: ViralClient-dylib
-          # Upload EVERY .dylib found anywhere under ViralClient
           path: |
             ViralClient/**/*.dylib
             ViralClient/**/*.dylib.dSYM
