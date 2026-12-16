@@ -196,26 +196,37 @@ jobs:
 
       - name: Build dylib
         run: |
-          set -e
-          cd ViralClient
+          set -euo pipefail
+          # Build from wherever the Makefile actually lives (zip nesting varies).
+          ROOT=$(dirname "$(find . -path ./.git -prune -o -name Makefile -type f -print | head -n 1)")
+          echo "Building in: $ROOT"
+          cd "$ROOT"
           echo "=== Makefile ==="
           cat Makefile || true
-          make package FINALPACKAGE=1
+          make package FINALPACKAGE=1 2>&1 | tee /tmp/build.log
           echo "=== .dylib files ==="
           find . -name "*.dylib" -type f -print
+          echo "=== packages ==="
+          ls -la packages 2>/dev/null || true
+          # Save root for later steps
+          echo "TWEAK_ROOT=$PWD" >> "$GITHUB_ENV"
 
       - name: Upload dylib artifact
         uses: actions/upload-artifact@v4
         with:
           name: ViralClient-dylib
           path: |
-            ViralClient/**/*.dylib
-            ViralClient/**/*.dylib.dSYM
+            **/*.dylib
+            **/*.dylib.dSYM
+            **/.theos/obj/**/*.dylib
+          include-hidden-files: true
           if-no-files-found: error
 
       - name: Upload .deb
         uses: actions/upload-artifact@v4
         with:
           name: ViralClient-deb
-          path: ViralClient/packages/*.deb
+          path: |
+            **/packages/*.deb
+            **/*.deb
           if-no-files-found: warn
