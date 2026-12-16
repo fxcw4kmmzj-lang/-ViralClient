@@ -66,6 +66,29 @@ jobs:
           fi
           echo "Installed $DEST_DIR/ViralUI.h"
 
+      - name: Patch ViralUI.mm (drop duplicate interfaces)
+        run: |
+          set -euo pipefail
+          XM=$(find . -path ./.git -prune -o -name "ViralClient.xm" -type f -print | head -n 1)
+          MM="$(dirname "$XM")/ViralUI.mm"
+          test -f "$MM" || { echo "ViralUI.mm not found"; exit 1; }
+
+          python3 - "$MM" <<'PYEOF'
+          import re, sys
+          path = sys.argv[1]
+          src = open(path).read()
+          for name in ("ViralOverlay", "ViralIcon"):
+              pat = re.compile(r"\n@interface\s+" + name + r"\s*:\s*\w+.*?\n@end[ \t]*\n", re.S)
+              src, n = pat.subn("\n", src)
+              print("  %s: removed %d @interface block(s)" % (name, n))
+          if '#import "ViralUI.h"' not in src:
+              src = '#import "ViralUI.h"\n' + src
+          open(path, "w").write(src)
+          PYEOF
+
+          echo "--- interfaces left in ViralUI.mm ---"
+          grep -n "^@interface\|^@implementation" "$MM"
+
       - name: Install Theos
         run: |
           set -e
