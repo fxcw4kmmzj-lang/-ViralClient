@@ -66,7 +66,7 @@ jobs:
           fi
           echo "Installed $DEST_DIR/ViralUI.h"
 
-      - name: Patch ViralUI.mm (drop duplicate interfaces)
+      - name: Patch sources (duplicate interfaces, missing includes)
         run: |
           set -euo pipefail
           XM=$(find . -path ./.git -prune -o -name "ViralClient.xm" -type f -print | head -n 1)
@@ -88,6 +88,21 @@ jobs:
 
           echo "--- interfaces left in ViralUI.mm ---"
           grep -n "^@interface\|^@implementation" "$MM"
+
+          # AntiDetect.cpp uses getpid()/srand/time() without includes.
+          DIR="$(dirname "$XM")"
+          AD="$DIR/AntiDetect.cpp"
+          if [ -f "$AD" ] && ! grep -q "<unistd.h>" "$AD"; then
+            python3 - "$AD" <<'PYEOF'
+          import sys
+          p = sys.argv[1]
+          s = open(p).read()
+          inc = '#include <unistd.h>\n#include <cstdlib>\n#include <ctime>\n'
+          open(p, "w").write(inc + s)
+          print("  AntiDetect.cpp: added unistd/cstdlib/ctime includes")
+          PYEOF
+          fi
+          head -5 "$AD"
 
       - name: Install Theos
         run: |
